@@ -7,9 +7,21 @@
 ## 工程约定
 
 - `anchorjscc/`：可复用的信源、信道和收发模块；`experiments/`：复现实验入口与配置。
-- `tests/`：零反馈、预算、信道与评测口径检查；`reports/`：中文阶段记录、可追溯小表和图。
+- `reports/`：中文阶段记录、可追溯小表和图。每帧发射能量在实验入口直接校验。
 - 数据、权重与训练输出放在仓库外或被忽略的 `data/`、`checkpoints/`、`outputs/` 下。具体约束见 [AGENTS.md](AGENTS.md)。
 
 ## 进展
 
-- [第 1 轮：实验协议与启动记录](reports/01/protocol.md)
+- 第 1 轮：[中文报告与图表](reports/01/README.md) · [实验前协议](reports/01/protocol.md) · [全部 93 组结果](reports/01/summary.csv)
+
+## 复现第 1 轮
+
+在仓库根目录、独立 Python 3.11 环境执行（CPU 即可，重跑会覆盖该轮同名结果）：
+
+```sh
+python -m pip install -r requirements-sim.txt
+python -m experiments.round1
+python -m experiments.plot_round1
+```
+
+只复绘已提交的数据时，跳过 `experiments.round1`。配置与种子在 [实验入口](experiments/round1.py)，收发与信道在 [toy.py](anchorjscc/toy.py)。
