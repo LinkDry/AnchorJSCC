@@ -104,13 +104,22 @@ class RxTemporalFilter(nn.Module):
         return torch.where(erased[:, None, None, None, None], prediction, candidate)
 
 
+def freeze_received(decoded, erased):
+    previous = torch.full_like(decoded[:, 0], 0.5)
+    frames = []
+    for current, missing in zip(decoded.unbind(1), erased.unbind(1), strict=True):
+        previous = torch.where(missing[:, None, None, None], previous, current)
+        frames.append(previous)
+    return torch.stack(frames, dim=1)
+
+
 class FramewiseFreeze(nn.Module):
     def __init__(self, backbone):
         super().__init__()
         self.backbone = backbone
 
     def forward(self, video, trace, snr_db):
-        return self.backbone(video, trace, snr_db)[0]
+        return freeze_received(self.backbone(video, trace, snr_db)[0], trace.erased)
 
 
 class FramewiseTemporal(nn.Module):
