@@ -6,11 +6,11 @@ from dataclasses import dataclass
 import torch
 
 
-def uses(size):
+def uses(size, cbr_divisor=24):
     height, width = size
-    if height <= 0 or width <= 0:
+    if height <= 0 or width <= 0 or cbr_divisor <= 0:
         raise ValueError('Invalid image size')
-    return (height * width + 7) // 8
+    return (3 * height * width + cbr_divisor - 1) // cbr_divisor
 
 
 def normalize(symbols):
@@ -20,8 +20,8 @@ def normalize(symbols):
     return torch.where(power == 0, fallback, values / power.clamp_min(1e-30).sqrt())
 
 
-def check_budget(symbols, size):
-    count = uses(size)
+def check_budget(symbols, size, cbr_divisor=24):
+    count = uses(size, cbr_divisor)
     if symbols.ndim != 4 or symbols.shape[-2:] != (count, 2) or symbols.dtype != torch.float32:
         raise ValueError('Expected FP32 [batch, time, channel uses, I/Q] at the contracted rate')
     energy = symbols.square().sum((-2, -1))
@@ -36,7 +36,7 @@ class Trace:
     noise: torch.Tensor
 
 
-def draw_trace(batch, frames, size, *, seed, snr_db, rate=0., length=1., kind='awgn', device='cpu'):
+def draw_trace(batch, frames, size, *, seed, snr_db, rate=0., length=1., kind='awgn', cbr_divisor=24, device='cpu'):
     if not (0 <= rate < 1 and length >= 1 and math.isfinite(length) and math.isfinite(snr_db)):
         raise ValueError('Invalid channel prior')
     enter = rate / ((1 - rate) * length)
@@ -47,7 +47,7 @@ def draw_trace(batch, frames, size, *, seed, snr_db, rate=0., length=1., kind='a
     erased = [coins[:, 0] < rate]
     for step in range(1, frames):
         erased.append(coins[:, step] < torch.where(erased[-1], 1 - 1 / length, enter))
-    noise = torch.randn(batch, frames, uses(size), 2, generator=generator, device=device)
+    noise = torch.randn(batch, frames, uses(size, cbr_divisor), 2, generator=generator, device=device)
     noise *= 10 ** (-snr_db / 20) / math.sqrt(2)
     fading = torch.ones(batch, frames, 1, device=device, dtype=torch.complex64)
     if kind == 'rayleigh':
@@ -55,8 +55,8 @@ def draw_trace(batch, frames, size, *, seed, snr_db, rate=0., length=1., kind='a
     return Trace(torch.stack(erased, dim=1), fading, noise)
 
 
-def transmit(symbols, size, trace):
-    check_budget(symbols, size)
+def transmit(symbols, size, trace, cbr_divisor=24):
+    check_budget(symbols, size, cbr_divisor)
     if (trace.noise.shape != symbols.shape or trace.erased.shape != symbols.shape[:2]
             or trace.fading.shape != symbols.shape[:2] + (1,) or trace.erased.dtype != torch.bool):
         raise ValueError('Trace shape or erasure dtype mismatch')
