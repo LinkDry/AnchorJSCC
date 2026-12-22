@@ -1,0 +1,21 @@
+{
+  "comparisons": [
+    {
+      "baseline": "Framewise-Freeze",
+      "gain": -0.4388406888888888,
+      "lower": -0.6234278324999999,
+      "upper": -0.28085898166666656,
+      "wins": 6,
+      "passed": false
+    },
+    {
+      "baseline": "Framewise+Rx-Temporal",
+      "gain": -0.4809120888888888,
+      "lower": -0.6553115794444443,
+      "upper": -0.32929736500000056,
+      "wins": 2,
+      "passed": false
+    }
+  ],
+  "proceed": false
+}

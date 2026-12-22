@@ -65,7 +65,7 @@ class Temporal(nn.Module):
     def emit(self, video):
         return self.encode_features(self.backbone.encode_latent(video), video.shape[-2:])
 
-    def encode_features(self, latent, size):
+    def encode_features(self, latent, size, *, mask_history=False):
         if not self.predictive:
             return self.backbone.latent_to_symbols(latent, size)
         current = latent.unflatten(-1, (32,2))[..., ::2, :].flatten(-2).float()
@@ -73,6 +73,8 @@ class Temporal(nn.Module):
         history = torch.zeros_like(current[:, :1])
         if current.shape[1] > 1:
             history = torch.cat((history, self.predict(current[:, :-1])), 1)
+        if mask_history:
+            history = torch.zeros_like(history)
         features = torch.cat((current, history, current-history), -1)
         innovation = current + _map_conv(features, self.condition)
         count = uses(size, 48)

@@ -32,6 +32,9 @@ def layout(size, device, cbr_divisor=24, *, aligned=False):
     rows, columns = (height + 15) // 16, (width + 15) // 16
     count = uses(size, cbr_divisor)
     capacity = rows * columns * 32
+    if aligned and cbr_divisor == 128:
+        compact = torch.arange(count, device=device) * (rows * columns * 6) // count
+        return rows, columns, compact // 6 * 32 + compact % 6
     if aligned and cbr_divisor == 48:
         keep = torch.arange(count, device=device) * (capacity // 2) // count
         return rows, columns, keep * 2
