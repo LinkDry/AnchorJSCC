@@ -56,7 +56,7 @@
 
 - 默认 Python 3.11.9，torch 2.14.0+cu130、torchvision 0.29.0+cu130、cuDNN 92400、计算能力 12.0。实际完成 CUDA BF16 卷积前反向（2×3×256×256，输入梯度有限）。这不等于高清视频训练已测通。
 - NumPy 2.4.6、SciPy 1.17.1、Matplotlib 3.10.8、OpenCV 4.13.0、Pillow 12.3.0、einops 0.8.2、timm 1.0.29。OpenCV 内置 FFmpeg，临时 `mp4v` 640×360 写入并解码 8/8 帧。PATH 未发现独立 FFmpeg，默认 Python 未发现 PyAV、decord、torchcodec、LPIPS、pytorch_msssim。正式分离基线前单独固定编解码器版本，检查色域、帧序和延迟。
-- 空闲空间：SSD C/D/E/G 分别约 287.6/172.1/305.0/918.7 GiB，HDD F 约 931.2 GiB。建议 G 放活跃数据和缓存，F 冷存，避免把全量高清帧解压到 C。本轮未改动其他盘或全局环境。
+- 空闲空间：SSD C/D/E/G 分别约 287.6/172.1/305.0/918.7 GiB，HDD F 约 931.2 GiB。本轮未改动其他盘或全局环境。后续数据集统一存放在仓库根目录的 `datasets/`。
 
 **下一轮按三个问题推进，不先做大规模训练：**
 

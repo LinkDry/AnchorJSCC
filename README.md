@@ -8,7 +8,7 @@
 
 - `anchorjscc/`：可复用的信源、信道和收发模块；`experiments/`：复现实验入口与配置。
 - `reports/`：中文阶段记录、可追溯小表和图。每帧发射能量在实验入口直接校验。
-- 数据、权重与训练输出放在仓库外或被忽略的 `data/`、`checkpoints/`、`outputs/` 下。具体约束见 [AGENTS.md](AGENTS.md)。
+- 数据集统一放在仓库根目录的 `datasets/`，权重与训练输出分别放在 `checkpoints/`、`outputs/`。这些目录均由 Git 忽略。具体约束见 [AGENTS.md](AGENTS.md)。
 
 ## 进展
 

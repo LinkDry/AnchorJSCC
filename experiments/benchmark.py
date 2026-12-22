@@ -18,6 +18,7 @@ from anchorjscc.video import FrameClips
 
 
 OUTPUT = Path('reports/02')
+DEFAULT_ROOT = Path(__file__).resolve().parents[1] / 'datasets/DAVIS/JPEGImages/480p'
 SNR = 10
 
 
@@ -164,5 +165,5 @@ def main(root):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--root', type=Path, default=Path('G:/AnchorJSCC/datasets/DAVIS/JPEGImages/480p'))
+    parser.add_argument('--root', type=Path, default=DEFAULT_ROOT)
     main(parser.parse_args().root)

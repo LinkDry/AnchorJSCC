@@ -74,7 +74,7 @@ RTX 5060 Ti 16 GB，Windows 11，Python 3.11.9，torch 2.14.0+cu130 / torchvisio
 
 ## 4. 数据与复现
 
-优先 [DAVIS-2017 trainval 480p](https://davischallenge.org/davis2017/code.html) 做数据与快速过拟合检查。已从官方 ZIP 分段读取训练名单及 `bear/00000.jpg` 至 `00003.jpg`，仅存 `G:\AnchorJSCC\datasets\DAVIS`。不要把这四帧当独立测试集。[数据接口](../../anchorjscc/video.py) 按显式序列名单读取连续数字或 `im` 前缀 JPEG/PNG，保持时序、同片统一裁剪，输出 RGB `[T,3,H,W]`。建议第 3 轮以 [Vimeo-90K Septuplet](https://toflow.csail.mit.edu/) 划分训练子集，固定序列级留出；[UVG](https://ultravideo.fi/dataset.html) 留给高清长序列评测，原始 YUV 需另做统一颜色转换。本轮未下载后两套。
+优先 [DAVIS-2017 trainval 480p](https://davischallenge.org/davis2017/code.html) 做数据与快速过拟合检查。已从官方 ZIP 分段读取训练名单及 `bear/00000.jpg` 至 `00003.jpg`，现存仓库根目录下的 `datasets/DAVIS/`，基准默认从 `datasets/DAVIS/JPEGImages/480p/` 读取。不要把这四帧当独立测试集。[数据接口](../../anchorjscc/video.py) 按显式序列名单读取连续数字或 `im` 前缀 JPEG/PNG，保持时序、同片统一裁剪，输出 RGB `[T,3,H,W]`。建议第 3 轮以 [Vimeo-90K Septuplet](https://toflow.csail.mit.edu/) 划分训练子集，固定序列级留出；[UVG](https://ultravideo.fi/dataset.html) 留给高清长序列评测，原始 YUV 需另做统一颜色转换。本轮未下载后两套。
 
 仓库根目录，使用上述 torch / torchvision 环境，数值包见 [requirements-sim.txt](../../requirements-sim.txt)。从官方包按同样结构放置 `bear` 前四帧；基准可用 `--root` 指向另一份含 `bear` 的帧目录。重跑会覆盖同名文件。
 
