@@ -12,6 +12,9 @@
 
 ## 进展
 
+- 第 2 轮：[压缩态补验与 PyTorch 视觉底座](reports/02/README.md) · [选点结果](reports/02/selection.csv) · [GPU 实测](reports/02/gpu.csv)
+  - 32 维 → 4 复符号，10 dB、10% 擦除、平均连丢 8 帧、锚点占半：稠密锚相对固定截维降低 62.82% 全帧 MSE，但相对轮换截维仅降低 1.21%。16 个有擦除设定中，验证集选点未在测试均值上超过逐帧滤波端点。
+  - RTX 5060 Ti：Small / Base 的 BF16 单帧 256² 前反向为 43.12 / 72.61 ms，1080p 前向为 199.61 / 305.80 ms（AWGN）。零反馈、信道预算、奇数尺寸三项单测通过；未训练画质模型。
 - 第 1 轮：[中文报告与图表](reports/01/README.md) · [实验前协议](reports/01/protocol.md) · [全部 93 组结果](reports/01/summary.csv)
 
 ## 复现第 1 轮
