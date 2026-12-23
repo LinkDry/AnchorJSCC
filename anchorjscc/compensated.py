@@ -12,8 +12,10 @@ PRED = 'Predictive-JSCC'
 RX = 'Rx-Multiscale'
 
 
-def allocation(size):
-    rows, cols = [(extent+63)//64 for extent in size]
+def allocation(size, stride=1):
+    if stride < 1:
+        raise ValueError('Invalid control stride')
+    rows, cols = [(extent + 64*stride - 1)//(64*stride) for extent in size]
     side = 7*rows*cols + 3
     count = uses(size, 128)
     if 2*side >= count:
@@ -36,8 +38,8 @@ def control(flow, scale):
     return code.reshape(len(flow), -1, 2).float()*2-1
 
 
-def parse(symbols, size):
-    rows, cols, side, _ = allocation(size)
+def parse(symbols, size, stride=1):
+    rows, cols, side, _ = allocation(size, stride)
     signs = symbols[:, :side].flatten(1)
     flow = integers(signs[:, :-6], 7).reshape(-1, rows, cols, 2) - 64
     gain = 2**(integers(signs[:, -6:], 6)/32)
@@ -56,10 +58,10 @@ def warp(image, flow):
 
 
 @torch.no_grad()
-def estimate(current, reference):
+def estimate(current, reference, stride=1):
     """Two-pass backward block search, one integer vector per coarse tile."""
     height, width = current.shape[-2:]
-    rows, cols, _, _ = allocation((height, width))
+    rows, cols, _, _ = allocation((height, width), stride)
     def coordinates(vertical, horizontal):
         return torch.stack(torch.meshgrid(vertical, horizontal, indexing='ij')[::-1], -1).reshape(-1, 2)
     device = current.device
@@ -104,13 +106,15 @@ class Detail(nn.Module):
 
 
 class Compensated(nn.Module):
-    def __init__(self, backbone, name=PRED, *, local=True, motion=True, scale=True, detail=True):
+    def __init__(self, backbone, name=PRED, *, local=True, motion=True, scale=True, detail=True,
+                 control_stride=1):
         super().__init__()
         if name not in (PRED, RX) or backbone.cbr_divisor != 128 or not backbone.stable:
             raise ValueError('Expected stable 1/128 backbone')
         self.backbone = backbone
         self.name = name
         self.local, self.motion, self.scale = local, motion, scale
+        self.control_stride = control_stride
         self.detail = Detail() if detail else None
 
     def payload(self, image, side):
@@ -122,7 +126,7 @@ class Compensated(nn.Module):
 
     def spatial(self, values, size):
         count = uses(size, 128)
-        side = allocation(size)[2] if self.name == PRED else 0
+        side = allocation(size, self.control_stride)[2] if self.name == PRED else 0
         rows, cols = self.backbone.latent_shape(size)
         kept = slots(count-side, rows*cols*6, values.device)
         cells = values.new_zeros(len(values), rows*cols*6, 2)
@@ -147,13 +151,13 @@ class Compensated(nn.Module):
         if self.name == RX:
             return self.backbone.encode(video)
         size = video.shape[-2:]
-        rows, cols, side, _ = allocation(size)
+        rows, cols, side, _ = allocation(size, self.control_stride)
         previous = torch.full_like(video[:, 0], .5)
         streams = []
         for index, frame in enumerate(video.unbind(1)):
             flow = frame.new_zeros(len(frame), rows, cols, 2)
             if index and self.motion:
-                flow = estimate(frame, previous)
+                flow = estimate(frame, previous, self.control_stride)
             residual = frame-.5 - .68*(warp(previous, flow)-.5)
             rms = residual.square().mean((1, 2, 3)).sqrt().clamp_min(.01)
             scale = (32*torch.log2(.19/rms)).round().clamp(0, 63) if self.scale else torch.zeros_like(rms)
@@ -164,7 +168,8 @@ class Compensated(nn.Module):
             streams.append(symbols)
             with torch.no_grad():
                 if self.local:
-                    previous = self.update(self.spatial(symbols, size), previous, parse(header, size))
+                    previous = self.update(self.spatial(symbols, size), previous,
+                                           parse(header, size, self.control_stride))
                 else:
                     previous = frame
         return torch.stack(streams, 1)
@@ -175,8 +180,64 @@ class Compensated(nn.Module):
         previous = decoded.new_full((batch, 3, *size), .5)
         outputs = []
         for index, image in enumerate(decoded.reshape(batch, frames, 3, *size).unbind(1)):
-            header = parse(values[:, index], size) if self.name == PRED else None
+            header = parse(values[:, index], size, self.control_stride) if self.name == PRED else None
             candidate = self.update(image, previous, header, disable_detail=disable_detail)
+            previous = torch.where(erased[:, index, None, None, None], previous, candidate)
+            outputs.append(previous)
+        return torch.stack(outputs, 1)
+
+    def forward(self, video, trace):
+        size = video.shape[-2:]
+        symbols = self.emit(video)
+        received = transmit(symbols, size, trace, 128)
+        return self.receive(received, trace.erased, size), symbols
+
+
+class ImplicitPredictive(nn.Module):
+    """Full-budget residual codec with no explicit motion or scale side stream."""
+
+    name = 'Implicit-Predictive'
+
+    def __init__(self, backbone, *, detail=True):
+        super().__init__()
+        if backbone.cbr_divisor != 128 or not backbone.stable:
+            raise ValueError('Expected stable 1/128 backbone')
+        self.backbone = backbone
+        self.detail = Detail() if detail else None
+
+    def predicted(self, previous):
+        return .5 + .68*(previous-.5)
+
+    def encode_frame(self, frame, previous):
+        residual = (frame-self.predicted(previous))/2 + .5
+        return self.backbone.encode(residual[:, None])[:, 0]
+
+    def decode_frame(self, symbols, size):
+        latent = self.backbone.symbols_to_latent(symbols[:, None], size)
+        return self.backbone.decode_latent(latent, size)[:, 0].float()
+
+    def update(self, code, previous, *, disable_detail=False):
+        candidate = self.predicted(previous) + 2*(code-.5)
+        if self.detail is not None and not disable_detail:
+            candidate = candidate + self.detail(candidate.clamp(0, 1), previous)
+        return candidate.clamp(0, 1)
+
+    def emit(self, video):
+        previous = torch.full_like(video[:, 0], .5)
+        streams = []
+        for frame in video.unbind(1):
+            symbols = self.encode_frame(frame, previous)
+            streams.append(symbols)
+            with torch.no_grad():
+                previous = self.update(self.decode_frame(symbols, video.shape[-2:]), previous)
+        return torch.stack(streams, 1)
+
+    def receive(self, values, erased, size, *, disable_detail=False):
+        previous = values.new_full((values.shape[0], 3, *size), .5)
+        outputs = []
+        for index, symbols in enumerate(values.unbind(1)):
+            code = self.decode_frame(symbols, size)
+            candidate = self.update(code, previous, disable_detail=disable_detail)
             previous = torch.where(erased[:, index, None, None, None], previous, candidate)
             outputs.append(previous)
         return torch.stack(outputs, 1)

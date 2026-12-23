@@ -12,6 +12,7 @@
 
 ## 进展
 
+- 第 8 轮：[卸载控制税与全预算条件编码](reports/08/README.md) · 1/128、10 dB、DAVIS-val 30 段/1,999 帧/3 种子。`SparseControl` clean 27.251 dB，相对同协议 `Rx-Multiscale` +0.201 dB，95% 视频配对区间 [−0.004, +0.454]，25/30 段胜出，未过 +0.5 dB 闸门；`ImplicitPredictive` −0.622 dB。运动区/静态区载荷能量比 1.10×，probe8 第 4 个成功帧仍掉 2.358 dB；未启动锚点与 PAN。
 - 第 7 轮：[运动补偿、带内尺度与多尺度接收](reports/07/README.md) · 1/128、10 dB，预测组 clean 26.962 dB，比第 6 轮 Pure 高 0.939 dB，但相对同轮多尺度 Rx（27.050 dB）为 −0.088 dB，区间跨零。连丢 8 帧后第 4 帧仍掉 2.467 dB；未过预测收益门槛，未做锚点与 PAN。
 - 第 6 轮：[低码率预测红利与漂移](reports/06/README.md) · 1/128、10 dB，clean 逐帧 / Rx / Pure 为 26.462 / 26.504 / 26.023 dB。Pure 置零发送历史掉 4.897 dB，但比 Rx 低 0.481 dB；连丢 8 帧后第 4 帧仍掉 1.255 dB。未过预测收益门槛，未启动 6C。
 - 第 5 轮：[空间坍塌排查与突发恢复对照](reports/05/README.md) · DAVIS-val 30 段 1,999 帧、1/48、10 dB，五种子 clean 逐帧 28.978 dB，Pure 比 Rx 高 0.012 dB；20%/8 下 AgeGate 比 Pure 低 0.636 dB。受控连丢 8 帧后 Fixed 首帧比 Pure 高 0.997 dB，未转为全程收益。
