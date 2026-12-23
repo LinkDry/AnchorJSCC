@@ -12,6 +12,7 @@
 
 ## 进展
 
+- 第 10 轮：[低频盲锚点与随机 GE 全帧评测](reports/10/README.md) · DAVIS-val 全长、1/128、10 dB。4.17% 锚点 LF4 的 Probe8 恢复首帧比等训练零锚点 Soft16 高 1.079 dB，但 Clean 低 0.418 dB。LF4 Clean 26.797 dB，四组 GE 全帧比 Rx-Multiscale 低 0.341–0.508 dB；未通过联合验收。
 - 第 9 轮：[软对齐信任与残差能量门控](reports/09/README.md) · `GateTrust` clean 27.339 dB，相对 `Rx-Multiscale` +0.288 dB，95% CI [+0.132, +0.524]，25/30 段胜出；CI 已过 0 但均值未过 +0.5 dB。五个 Round-8 负异常视频全部改善，最差两段分别止血 +0.771 / +0.712 dB；空间能量比仍约 1.10×，未启动锚点与 PAN。
 - 第 8 轮：[卸载控制税与全预算条件编码](reports/08/README.md) · 1/128、10 dB、DAVIS-val 30 段/1,999 帧/3 种子。`SparseControl` clean 27.251 dB，相对同协议 `Rx-Multiscale` +0.201 dB，95% 视频配对区间 [−0.004, +0.454]，25/30 段胜出，未过 +0.5 dB 闸门；`ImplicitPredictive` −0.622 dB。运动区/静态区载荷能量比 1.10×，probe8 第 4 个成功帧仍掉 2.358 dB；未启动锚点与 PAN。
 - 第 7 轮：[运动补偿、带内尺度与多尺度接收](reports/07/README.md) · 1/128、10 dB，预测组 clean 26.962 dB，比第 6 轮 Pure 高 0.939 dB，但相对同轮多尺度 Rx（27.050 dB）为 −0.088 dB，区间跨零。连丢 8 帧后第 4 帧仍掉 2.467 dB；未过预测收益门槛，未做锚点与 PAN。

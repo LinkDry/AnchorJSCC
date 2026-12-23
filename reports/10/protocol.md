@@ -1,0 +1,5 @@
+# Round 10 / locked comparison
+
+SoftTrust parent, full-length DAVIS-val, CBR 1/128, AWGN 10 dB. Seeds 605/606/607 + 1000 × video index. Identical AWGN for all seven conditions. Stationary GE masks with the same seed and common uniforms. Freeze on loss, gray cold start. Probe masks start at zero-based index 11. Video macro mean after seed averaging, paired video bootstrap (10000 draws, seed 50). No checkpoint selection on val.
+
+Primary: LF4 (1/24). Secondary: LF8 (1/12), LF12 (1/8), same-weight LF4 without adaptive recovery, matched additional fine-tuning of SoftTrust without anchors. All budgets include controls and reference pilots. Evaluate against original Framewise-Freeze, Rx-Multiscale, SoftTrust and GateTrust. Assess each variant separately; no mixing winners across conditions. Require positive paired gains vs Rx on clean, vs SoftTrust on probe4/8 first-four mean absolute quality and drop reduction, and vs Rx and both original predictors on every GE case. Report matched control separately. Distinguish point gains from lower CI > 0.

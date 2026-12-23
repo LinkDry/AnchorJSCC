@@ -161,28 +161,35 @@ class Compensated(nn.Module):
         trust = self.trust(flow, previous.shape[-2:])
         return trust * aligned + (1 - trust) * .5
 
-    def payload(self, image, side):
+    def payload(self, image, side, payload_count=None, payload_energy=None):
         size = image.shape[-2:]
         raw = self.backbone.encode_latent(image[:, None])[..., :12].reshape(len(image), -1, 2)
         count = uses(size, 128)
-        kept = slots(count-side, raw.shape[1], image.device)
+        if payload_count is None:
+            payload_count = count - side
+        if payload_energy is None:
+            payload_energy = count - self.control_energy * side
+        kept = slots(payload_count, raw.shape[1], image.device)
         selected = raw.index_select(1, kept)
         if self.energy_gate is not None:
             rows, cols = self.backbone.latent_shape(size)
             gate = self.energy_gate(image - .5, (rows, cols))
             gate = gate.repeat_interleave(6, 1).index_select(1, kept)
             selected = selected * gate.unsqueeze(-1)
-        payload_energy = count - self.control_energy * side
-        return normalize(selected) * math.sqrt(payload_energy / (count-side))
+        return normalize(selected) * math.sqrt(payload_energy / payload_count)
 
-    def spatial(self, values, size):
+    def spatial(self, values, size, *, side=None, payload_count=None, payload_energy=None):
         count = uses(size, 128)
-        side = allocation(size, self.control_stride)[2] if self.name == PRED else 0
+        if side is None:
+            side = allocation(size, self.control_stride)[2] if self.name == PRED else 0
+        if payload_count is None:
+            payload_count = count - side
+        if payload_energy is None:
+            payload_energy = count - self.control_energy * side
         rows, cols = self.backbone.latent_shape(size)
-        kept = slots(count-side, rows*cols*6, values.device)
+        kept = slots(payload_count, rows*cols*6, values.device)
         cells = values.new_zeros(len(values), rows*cols*6, 2)
-        payload_energy = count - self.control_energy * side
-        data = values[:, side:] / (1.1 * math.sqrt(payload_energy / (count-side)))
+        data = values[:, side:side + payload_count] / (1.1 * math.sqrt(payload_energy / payload_count))
         cells.index_copy_(1, kept, data)
         latent = F.pad(cells.reshape(len(values), 1, rows, cols, 12), (0, 52))
         return self.backbone.decode_latent(latent, size)[:, 0].float()

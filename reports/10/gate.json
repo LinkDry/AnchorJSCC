@@ -1,0 +1,18 @@
+{
+  "LF4": {
+    "positive_means": false,
+    "positive_lower_bounds": false
+  },
+  "LF8": {
+    "positive_means": false,
+    "positive_lower_bounds": false
+  },
+  "LF12": {
+    "positive_means": false,
+    "positive_lower_bounds": false
+  },
+  "LF4-Fixed": {
+    "positive_means": false,
+    "positive_lower_bounds": false
+  }
+}
