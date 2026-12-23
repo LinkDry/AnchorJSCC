@@ -33,9 +33,9 @@ def integers(signs, width):
     return ((signs.reshape(len(signs), -1, width) > 0).long() << shifts).sum(-1).float()
 
 
-def control(flow, scale):
+def control(flow, scale, amplitude=1.):
     code = torch.cat((bits(flow+64, 7), bits(scale, 6)), 1)
-    return code.reshape(len(flow), -1, 2).float()*2-1
+    return (code.reshape(len(flow), -1, 2).float()*2-1) * amplitude
 
 
 def parse(symbols, size, stride=1):
@@ -105,24 +105,75 @@ class Detail(nn.Module):
         return self.output(torch.cat((fine, coarse), 1)).float()[..., :height, :width]
 
 
+class EnergyGate(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.net = nn.Sequential(nn.Conv2d(1, 8, 3, padding=1), nn.GELU(), nn.Conv2d(8, 1, 1))
+        nn.init.zeros_(self.net[-1].weight)
+        nn.init.zeros_(self.net[-1].bias)
+
+    def forward(self, residual, shape):
+        rows, cols = shape
+        height, width = residual.shape[-2:]
+        values = residual.abs().mean(1, keepdim=True)
+        padded = F.pad(values, (0, cols * 16 - width, 0, rows * 16 - height), mode='replicate')
+        logits = self.net(F.avg_pool2d(padded, 16, 16))
+        return torch.exp(2 * torch.tanh(logits)).flatten(1)
+
+
+class AlignmentTrust(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.net = nn.Sequential(nn.Conv2d(3, 8, 3, padding=1), nn.GELU(), nn.Conv2d(8, 1, 1))
+        nn.init.zeros_(self.net[-1].weight)
+        nn.init.zeros_(self.net[-1].bias)
+        self.bias = nn.Parameter(torch.tensor(5.0))
+
+    def forward(self, flow, size):
+        magnitude = flow.square().sum(-1, keepdim=True).sqrt()
+        features = torch.cat((flow, magnitude), -1).permute(0, 3, 1, 2)
+        logits = self.bias + self.net(features)
+        return F.interpolate(torch.sigmoid(logits), size=size, mode='bilinear', align_corners=False)
+
+
 class Compensated(nn.Module):
     def __init__(self, backbone, name=PRED, *, local=True, motion=True, scale=True, detail=True,
-                 control_stride=1):
+                 control_stride=1, energy_gate=False, soft_trust=False, control_energy=2.):
         super().__init__()
         if name not in (PRED, RX) or backbone.cbr_divisor != 128 or not backbone.stable:
             raise ValueError('Expected stable 1/128 backbone')
+        if not 1. <= control_energy <= 2.:
+            raise ValueError('Invalid control energy')
         self.backbone = backbone
         self.name = name
         self.local, self.motion, self.scale = local, motion, scale
         self.control_stride = control_stride
+        self.control_energy = control_energy
+        self.control_amplitude = math.sqrt(control_energy / 2.)
+        self.energy_gate = EnergyGate() if energy_gate else None
+        self.trust = AlignmentTrust() if soft_trust else None
         self.detail = Detail() if detail else None
+
+    def reference(self, previous, flow):
+        aligned = warp(previous, flow)
+        if self.trust is None:
+            return aligned
+        trust = self.trust(flow, previous.shape[-2:])
+        return trust * aligned + (1 - trust) * .5
 
     def payload(self, image, side):
         size = image.shape[-2:]
         raw = self.backbone.encode_latent(image[:, None])[..., :12].reshape(len(image), -1, 2)
         count = uses(size, 128)
         kept = slots(count-side, raw.shape[1], image.device)
-        return normalize(raw.index_select(1, kept))*math.sqrt((count-2*side)/(count-side))
+        selected = raw.index_select(1, kept)
+        if self.energy_gate is not None:
+            rows, cols = self.backbone.latent_shape(size)
+            gate = self.energy_gate(image - .5, (rows, cols))
+            gate = gate.repeat_interleave(6, 1).index_select(1, kept)
+            selected = selected * gate.unsqueeze(-1)
+        payload_energy = count - self.control_energy * side
+        return normalize(selected) * math.sqrt(payload_energy / (count-side))
 
     def spatial(self, values, size):
         count = uses(size, 128)
@@ -130,7 +181,8 @@ class Compensated(nn.Module):
         rows, cols = self.backbone.latent_shape(size)
         kept = slots(count-side, rows*cols*6, values.device)
         cells = values.new_zeros(len(values), rows*cols*6, 2)
-        data = values[:, side:] / (1.1 * math.sqrt((count-2*side)/(count-side)))
+        payload_energy = count - self.control_energy * side
+        data = values[:, side:] / (1.1 * math.sqrt(payload_energy / (count-side)))
         cells.index_copy_(1, kept, data)
         latent = F.pad(cells.reshape(len(values), 1, rows, cols, 12), (0, 52))
         return self.backbone.decode_latent(latent, size)[:, 0].float()
@@ -138,7 +190,7 @@ class Compensated(nn.Module):
     def update(self, decoded, previous, side_info, *, disable_detail=False):
         if self.name == PRED:
             flow, gain = side_info
-            aligned = warp(previous, flow)
+            aligned = self.reference(previous, flow)
             image = .5 + .68*(aligned-.5) + (decoded-.5)/gain
         else:
             aligned = warp(previous, estimate(decoded, previous))
@@ -158,10 +210,10 @@ class Compensated(nn.Module):
             flow = frame.new_zeros(len(frame), rows, cols, 2)
             if index and self.motion:
                 flow = estimate(frame, previous, self.control_stride)
-            residual = frame-.5 - .68*(warp(previous, flow)-.5)
+            residual = frame-.5 - .68*(self.reference(previous, flow)-.5)
             rms = residual.square().mean((1, 2, 3)).sqrt().clamp_min(.01)
             scale = (32*torch.log2(.19/rms)).round().clamp(0, 63) if self.scale else torch.zeros_like(rms)
-            header = control(flow, scale)
+            header = control(flow, scale, self.control_amplitude)
             gain = 2**(scale[:, None, None, None]/32)
             payload = self.payload(.5+residual*gain, side)
             symbols = torch.cat((header, payload), 1)

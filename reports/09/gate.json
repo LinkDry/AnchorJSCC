@@ -1,0 +1,45 @@
+{
+  "baseline": "Rx-Multiscale",
+  "comparisons": [
+    {
+      "method": "SparseGate",
+      "label": "EnergyGate",
+      "mean_old": 0.0170232666666679,
+      "lower_old": 0.008538057500000614,
+      "upper_old": 0.02621407722222275,
+      "mean_rx": 0.21789892222222337,
+      "lower_rx": 0.018500662222223376,
+      "upper_rx": 0.46984811166666857,
+      "wins_old": 23,
+      "wins_rx": 25,
+      "sign_p_rx": 0.00032491423189640045
+    },
+    {
+      "method": "SoftTrust",
+      "label": "SoftTrust",
+      "mean_old": 0.027880344444444916,
+      "lower_old": -0.04828392111111046,
+      "upper_old": 0.11512561638888949,
+      "mean_rx": 0.22875600000000038,
+      "lower_rx": 0.07807869444444536,
+      "upper_rx": 0.4561840633333343,
+      "wins_old": 16,
+      "wins_rx": 25,
+      "sign_p_rx": 0.00032491423189640045
+    },
+    {
+      "method": "GateTrust",
+      "label": "EnergyGate+SoftTrust",
+      "mean_old": 0.0875352555555556,
+      "lower_old": 0.029233103611110794,
+      "upper_old": 0.16315248083333395,
+      "mean_rx": 0.28841091111111106,
+      "lower_rx": 0.13230079527777733,
+      "upper_rx": 0.5240838533333333,
+      "wins_old": 25,
+      "wins_rx": 25,
+      "sign_p_rx": 0.00032491423189640045
+    }
+  ],
+  "passed": false
+}
