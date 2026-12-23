@@ -1,0 +1,188 @@
+"""Closed-loop signal prediction with charged, noisy in-band control symbols."""
+import math
+
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+from .channel import normalize, transmit, uses
+from .temporal import slots
+
+PRED = 'Predictive-JSCC'
+RX = 'Rx-Multiscale'
+
+
+def allocation(size):
+    rows, cols = [(extent+63)//64 for extent in size]
+    side = 7*rows*cols + 3
+    count = uses(size, 128)
+    if 2*side >= count:
+        raise ValueError('Image too small for control budget')
+    return rows, cols, side, count
+
+
+def bits(values, width):
+    shifts = torch.arange(width, device=values.device)
+    return ((values.long().unsqueeze(-1) >> shifts) & 1).flatten(1)
+
+
+def integers(signs, width):
+    shifts = torch.arange(width, device=signs.device)
+    return ((signs.reshape(len(signs), -1, width) > 0).long() << shifts).sum(-1).float()
+
+
+def control(flow, scale):
+    code = torch.cat((bits(flow+64, 7), bits(scale, 6)), 1)
+    return code.reshape(len(flow), -1, 2).float()*2-1
+
+
+def parse(symbols, size):
+    rows, cols, side, _ = allocation(size)
+    signs = symbols[:, :side].flatten(1)
+    flow = integers(signs[:, :-6], 7).reshape(-1, rows, cols, 2) - 64
+    gain = 2**(integers(signs[:, -6:], 6)/32)
+    return flow, gain.reshape(-1, 1, 1, 1)
+
+
+def warp(image, flow):
+    height, width = image.shape[-2:]
+    vertical, horizontal = torch.meshgrid(torch.arange(height, device=image.device),
+                                          torch.arange(width, device=image.device), indexing='ij')
+    grid = torch.stack((horizontal, vertical), -1).float()
+    displacement = F.interpolate(flow.permute(0, 3, 1, 2), size=(height, width),
+                                 mode='bilinear', align_corners=False).permute(0, 2, 3, 1)
+    sampling = (grid + displacement + .5) * image.new_tensor([2/width, 2/height])-1
+    return F.grid_sample(image.float(), sampling, padding_mode='border', align_corners=False)
+
+
+@torch.no_grad()
+def estimate(current, reference):
+    """Two-pass backward block search, one integer vector per coarse tile."""
+    height, width = current.shape[-2:]
+    rows, cols, _, _ = allocation((height, width))
+    def coordinates(vertical, horizontal):
+        return torch.stack(torch.meshgrid(vertical, horizontal, indexing='ij')[::-1], -1).reshape(-1, 2)
+    device = current.device
+    centers = coordinates((torch.arange(rows, device=device)+.5)*height/rows,
+                          (torch.arange(cols, device=device)+.5)*width/cols)
+    points = torch.arange(-28, 29, 8, device=device)
+    query = centers[None, :, None, None, :] + coordinates(points, points)[None, None, None, :, :]
+    factor = current.new_tensor([2/width, 2/height])
+    best = torch.zeros(len(current), rows*cols, 2, device=device)
+    for stride, radius, pool in [(4, 9, 4), (1, 3, 2)]:
+        offsets = torch.arange(-radius, radius+1, device=device)*stride
+        candidates = best[:, :, None, :] + coordinates(offsets, offsets)
+        def sample(image, grid):
+            gray = F.avg_pool2d(image.float().mean(1, keepdim=True), pool)
+            values = F.grid_sample(gray, (grid*factor-1).flatten(1, 2), padding_mode='border', align_corners=False)
+            return values.reshape(*grid.shape[:-1])
+        target = sample(current, query.expand(len(current), -1, -1, -1, -1))
+        past = sample(reference, query+candidates.unsqueeze(3))
+        cost = (past-target).abs().mean(-1) + .00018*candidates.abs().sum(-1)
+        best = candidates.gather(2, cost.argmin(2)[:, :, None, None].expand(-1, -1, 1, 2)).squeeze(2)
+    return best.reshape(-1, rows, cols, 2)
+
+
+class Detail(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.fine = nn.Sequential(nn.Conv2d(144, 64, 3, padding=1), nn.GELU())
+        self.coarse = nn.Sequential(nn.Conv2d(64, 64, 3, stride=2, padding=1), nn.GELU(),
+                                    nn.Conv2d(64, 64, 3, padding=1), nn.GELU())
+        self.output = nn.Sequential(nn.Conv2d(128, 64, 3, padding=1), nn.GELU(),
+                                    nn.Conv2d(64, 48, 1), nn.PixelShuffle(4))
+        nn.init.zeros_(self.output[-2].weight)
+        nn.init.zeros_(self.output[-2].bias)
+
+    def forward(self, image, history):
+        height, width = image.shape[-2:]
+        features = torch.cat((image-.5, history-.5, image-history), 1)
+        padded = F.pad(features, (0, -width%4, 0, -height%4), mode='replicate')
+        fine = self.fine(F.pixel_unshuffle(padded, 4))
+        coarse = F.interpolate(self.coarse(fine), size=fine.shape[-2:], mode='bilinear', align_corners=False)
+        return self.output(torch.cat((fine, coarse), 1)).float()[..., :height, :width]
+
+
+class Compensated(nn.Module):
+    def __init__(self, backbone, name=PRED, *, local=True, motion=True, scale=True, detail=True):
+        super().__init__()
+        if name not in (PRED, RX) or backbone.cbr_divisor != 128 or not backbone.stable:
+            raise ValueError('Expected stable 1/128 backbone')
+        self.backbone = backbone
+        self.name = name
+        self.local, self.motion, self.scale = local, motion, scale
+        self.detail = Detail() if detail else None
+
+    def payload(self, image, side):
+        size = image.shape[-2:]
+        raw = self.backbone.encode_latent(image[:, None])[..., :12].reshape(len(image), -1, 2)
+        count = uses(size, 128)
+        kept = slots(count-side, raw.shape[1], image.device)
+        return normalize(raw.index_select(1, kept))*math.sqrt((count-2*side)/(count-side))
+
+    def spatial(self, values, size):
+        count = uses(size, 128)
+        side = allocation(size)[2] if self.name == PRED else 0
+        rows, cols = self.backbone.latent_shape(size)
+        kept = slots(count-side, rows*cols*6, values.device)
+        cells = values.new_zeros(len(values), rows*cols*6, 2)
+        data = values[:, side:] / (1.1 * math.sqrt((count-2*side)/(count-side)))
+        cells.index_copy_(1, kept, data)
+        latent = F.pad(cells.reshape(len(values), 1, rows, cols, 12), (0, 52))
+        return self.backbone.decode_latent(latent, size)[:, 0].float()
+
+    def update(self, decoded, previous, side_info, *, disable_detail=False):
+        if self.name == PRED:
+            flow, gain = side_info
+            aligned = warp(previous, flow)
+            image = .5 + .68*(aligned-.5) + (decoded-.5)/gain
+        else:
+            aligned = warp(previous, estimate(decoded, previous))
+            image = decoded
+        if self.detail is not None and not disable_detail:
+            image = image + self.detail(image, aligned)
+        return image.clamp(0, 1)
+
+    def emit(self, video):
+        if self.name == RX:
+            return self.backbone.encode(video)
+        size = video.shape[-2:]
+        rows, cols, side, _ = allocation(size)
+        previous = torch.full_like(video[:, 0], .5)
+        streams = []
+        for index, frame in enumerate(video.unbind(1)):
+            flow = frame.new_zeros(len(frame), rows, cols, 2)
+            if index and self.motion:
+                flow = estimate(frame, previous)
+            residual = frame-.5 - .68*(warp(previous, flow)-.5)
+            rms = residual.square().mean((1, 2, 3)).sqrt().clamp_min(.01)
+            scale = (32*torch.log2(.19/rms)).round().clamp(0, 63) if self.scale else torch.zeros_like(rms)
+            header = control(flow, scale)
+            gain = 2**(scale[:, None, None, None]/32)
+            payload = self.payload(.5+residual*gain, side)
+            symbols = torch.cat((header, payload), 1)
+            streams.append(symbols)
+            with torch.no_grad():
+                if self.local:
+                    previous = self.update(self.spatial(symbols, size), previous, parse(header, size))
+                else:
+                    previous = frame
+        return torch.stack(streams, 1)
+
+    def receive(self, values, erased, size, *, disable_detail=False):
+        batch, frames = values.shape[:2]
+        decoded = torch.cat([self.spatial(part, size) for part in values.flatten(0, 1).split(8)])
+        previous = decoded.new_full((batch, 3, *size), .5)
+        outputs = []
+        for index, image in enumerate(decoded.reshape(batch, frames, 3, *size).unbind(1)):
+            header = parse(values[:, index], size) if self.name == PRED else None
+            candidate = self.update(image, previous, header, disable_detail=disable_detail)
+            previous = torch.where(erased[:, index, None, None, None], previous, candidate)
+            outputs.append(previous)
+        return torch.stack(outputs, 1)
+
+    def forward(self, video, trace):
+        size = video.shape[-2:]
+        symbols = self.emit(video)
+        received = transmit(symbols, size, trace, 128)
+        return self.receive(received, trace.erased, size), symbols

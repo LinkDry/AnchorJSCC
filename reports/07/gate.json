@@ -1,0 +1,37 @@
+{
+  "comparisons": [
+    {
+      "baseline": "Framewise-Freeze",
+      "mean": 0.5004767333333332,
+      "median": 0.5856878333333331,
+      "lower": 0.23472842666666666,
+      "upper": 0.793985188611111,
+      "wins": 23
+    },
+    {
+      "baseline": "Framewise+Rx-Temporal",
+      "mean": 0.4584053333333332,
+      "median": 0.5713981666666665,
+      "lower": 0.19413730805555515,
+      "upper": 0.7534328375000005,
+      "wins": 23
+    },
+    {
+      "baseline": "Pure-Predictive",
+      "mean": 0.939317422222222,
+      "median": 0.8847073333333331,
+      "lower": 0.6832934936111114,
+      "upper": 1.2320472261111102,
+      "wins": 27
+    },
+    {
+      "baseline": "Rx-Multiscale",
+      "mean": -0.08798524444444476,
+      "median": -0.014374500000000623,
+      "lower": -0.2979249383333338,
+      "upper": 0.14598686750000012,
+      "wins": 14
+    }
+  ],
+  "passed": false
+}
