@@ -54,18 +54,24 @@ def train(name, pool, samples):
     if (parent['name'], parent['step']) != ('SoftTrust', 3000):
         raise ValueError('Unexpected parent')
     model.load_state_dict(parent['state'])
+    fit(model, name, pool, samples, REPORT, STEPS, training_trace, 2e-5, 100, 400)
+    torch.save(dict(name=name, step=STEPS, parent=digest(PARENT), manifest=digest(MANIFEST),
+                    fraction=RATES[name], state=model.state_dict()), OUT / f'{name}.pt')
+
+
+def fit(model, name, pool, samples, report, steps, traces, peak, warmup, interval):
     model.cuda().train()
     optimizer = torch.optim.AdamW(model.parameters(), betas=(.9, .99), weight_decay=1e-4)
     recent, events = [], {4: 0, 8: 0}
-    with (REPORT / f'{name}.csv').open('w', newline='') as handle:
+    with (report / f'{name}.csv').open('w', newline='') as handle:
         writer = csv.writer(handle, lineterminator='\n')
         writer.writerow(['step', 'lr', 'train_received_psnr', 'monitor_clean', 'events4', 'events8'])
-        for step in range(1, STEPS + 1):
+        for step in range(1, steps + 1):
             video = pool.sample(1)
-            trace, length = training_trace(video, step)
+            trace, length = traces(video, step)
             if length:
                 events[length] += 1
-            lr = 2e-5 * schedule(step, STEPS, 100)
+            lr = peak * schedule(step, steps, warmup)
             optimizer.param_groups[0]['lr'] = lr
             optimizer.zero_grad(set_to_none=True)
             with torch.autocast('cuda', torch.bfloat16, cache_enabled=False):
@@ -77,7 +83,7 @@ def train(name, pool, samples):
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1., error_if_nonfinite=True)
             optimizer.step()
             recent.append(psnr(output.detach(), video)[valid].mean())
-            if step == 1 or step % 400 == 0:
+            if step == 1 or step % interval == 0:
                 model.eval()
                 row = [step, lr, torch.stack(recent).mean().item(), monitor(model, samples), *events.values()]
                 model.train()
@@ -85,8 +91,6 @@ def train(name, pool, samples):
                 writer.writerow(row)
                 handle.flush()
                 recent.clear()
-    torch.save(dict(name=name, step=STEPS, parent=digest(PARENT), manifest=digest(MANIFEST),
-                    fraction=RATES[name], state=model.state_dict()), OUT / f'{name}.pt')
 
 
 if __name__ == '__main__':

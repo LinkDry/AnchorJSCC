@@ -161,6 +161,9 @@ class Compensated(nn.Module):
         trust = self.trust(flow, previous.shape[-2:])
         return trust * aligned + (1 - trust) * .5
 
+    def payload_slots(self, count, capacity, device, size):
+        return slots(count, capacity, device)
+
     def payload(self, image, side, payload_count=None, payload_energy=None):
         size = image.shape[-2:]
         raw = self.backbone.encode_latent(image[:, None])[..., :12].reshape(len(image), -1, 2)
@@ -169,7 +172,7 @@ class Compensated(nn.Module):
             payload_count = count - side
         if payload_energy is None:
             payload_energy = count - self.control_energy * side
-        kept = slots(payload_count, raw.shape[1], image.device)
+        kept = self.payload_slots(payload_count, raw.shape[1], image.device, size)
         selected = raw.index_select(1, kept)
         if self.energy_gate is not None:
             rows, cols = self.backbone.latent_shape(size)
@@ -187,7 +190,7 @@ class Compensated(nn.Module):
         if payload_energy is None:
             payload_energy = count - self.control_energy * side
         rows, cols = self.backbone.latent_shape(size)
-        kept = slots(payload_count, rows*cols*6, values.device)
+        kept = self.payload_slots(payload_count, rows*cols*6, values.device, size)
         cells = values.new_zeros(len(values), rows*cols*6, 2)
         data = values[:, side:side + payload_count] / (1.1 * math.sqrt(payload_energy / payload_count))
         cells.index_copy_(1, kept, data)

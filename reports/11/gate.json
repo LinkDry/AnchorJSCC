@@ -1,0 +1,16 @@
+{
+  "Reset1": {
+    "clean_tax": 0.09182076666666722,
+    "clean_vs_rx_lower": -0.0920458405555569,
+    "probe8_gain": 0.8504390504625108,
+    "all_ge_positive": false,
+    "all_ge_significant": false
+  },
+  "Reset2": {
+    "clean_tax": 0.17175760000000082,
+    "clean_vs_rx_lower": -0.17228169166666715,
+    "probe8_gain": 1.073673460218641,
+    "all_ge_positive": false,
+    "all_ge_significant": false
+  }
+}

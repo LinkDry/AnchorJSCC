@@ -103,7 +103,7 @@ def budget(model, name, symbols, size):
     return dict(row, min_energy=energy.min().item(), max_energy=energy.max().item())
 
 
-def evaluate(model, name, video, sequence, index):
+def evaluate(model, name, video, sequence, index, report=REPORT):
     size = video.shape[-2:]
     with torch.autocast('cuda', torch.bfloat16):
         symbols = chunk_apply(model.emit, video) if name in (FRAME, RX) else model.emit(video)
@@ -138,30 +138,30 @@ def evaluate(model, name, video, sequence, index):
                 top, left = [(extent - 224) // 2 for extent in size]
                 for label, content in ((name, output), ('source', video)):
                     crop = content[0, [18, 19, 20, 22, 26], :, top:top+224, left:left+224]
-                    save_image(crop, REPORT / f'{label}.png', nrow=5, padding=0)
+                    save_image(crop, report / f'{label}.png', nrow=5, padding=0)
             yield row
 
 
 @torch.inference_mode()
-def main(names):
+def main(names, *, methods=METHODS, restore_model=restore10, report=REPORT):
     verify_data()
-    REPORT.mkdir(exist_ok=True, parents=True)
+    report.mkdir(exist_ok=True, parents=True)
     videos = MP4Sequences(MANIFEST, 'val')
     for name in names:
-        if name not in METHODS:
+        if name not in methods:
             raise ValueError(name)
-        model, path = restore10(name)
+        model, path = restore_model(name)
         rows = []
         for index, (frames, sequence) in enumerate(videos):
             if len(frames) != videos.records[index]['frames']:
                 raise ValueError(sequence)
-            rows.extend(evaluate(model, name, frames[None].cuda(), sequence, index))
+            rows.extend(evaluate(model, name, frames[None].cuda(), sequence, index, report))
             if index % 10 == 9:
                 print(name, index + 1, len(rows), flush=True)
         result = pd.DataFrame(rows)
         result['checkpoint'] = digest(path)
         result['manifest'] = digest(MANIFEST)
-        result.to_csv(REPORT / f'metrics_{name}.csv', index=False)
+        result.to_csv(report / f'metrics_{name}.csv', index=False)
         print(name, result.groupby('case').psnr.mean().round(4).to_dict(), flush=True)
         del model
 

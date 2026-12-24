@@ -41,7 +41,7 @@ def recover(symbols, size):
 class LowBand(Compensated):
     def __init__(self, backbone, fraction, *, adaptive=True):
         super().__init__(backbone, control_stride=2, soft_trust=True)
-        if fraction not in (1 / 24, 1 / 12, 1 / 8):
+        if fraction not in (1 / 96, 1 / 48, 1 / 24, 1 / 12, 1 / 8):
             raise ValueError('Unknown anchor rate')
         self.fraction = fraction
         self.adaptive = adaptive
@@ -116,3 +116,38 @@ class LowBand(Compensated):
         groups = [self.unpack(part, size) for part in values.flatten(0, 1).split(8)]
         decoded, anchors = [torch.cat(parts).unflatten(0, erased.shape) for parts in zip(*groups)]
         return self.rollout(decoded, anchors, values, erased, size)
+
+
+class SensorReset(LowBand):
+    """Dual-use coarse projection. Only the receiver may reset stale history."""
+
+    def base(self, aligned, anchor):
+        prediction = .5 + .68 * (aligned - .5)
+        gap = anchor - coarse(prediction, anchor.shape[-2:])
+        return prediction + .02 * expand(gap, aligned.shape[-2:])
+
+    @staticmethod
+    def reset(image, aligned, anchor, confidence, *, cut_history=True):
+        size = image.shape[-2:]
+        shape = anchor.shape[-2:]
+        gap = anchor - coarse(image, shape)
+        evidence = F.avg_pool2d(gap.square(), 3, 1, 1, count_include_pad=False)
+        weight = confidence * (1 - .004 / (evidence + 1e-8)).clamp(0, .95)
+        correction = expand(weight * gap, size)
+        if not cut_history:
+            return image + correction, aligned
+        coarse_image = expand(anchor, size)
+        strength = expand(weight, size)
+        history = aligned + strength * (coarse_image - aligned)
+        texture = aligned - expand(coarse(aligned, shape), size)
+        return image + correction - .45 * strength * texture, history
+
+    cut_history = True
+
+    def reconstruct(self, decoded, previous, header, anchor, confidence=None):
+        flow, gain = header
+        aligned = self.reference(previous, flow)
+        image = self.base(aligned, anchor) + (decoded - .5) / gain
+        if confidence is not None and self.adaptive:
+            image, aligned = self.reset(image, aligned, anchor, confidence, cut_history=self.cut_history)
+        return (image + self.detail(image, aligned)).clamp(0, 1)
