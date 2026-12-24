@@ -12,6 +12,8 @@
 
 ## 进展
 
+- 第 15 轮：[有限码长实传、统一衰落适配与论文图表](reports/15/README.md) · 16-QAM + 1/2 LDPC 在 5 dB 实测全部失帧，10/15 dB 未观测坏块。Rayleigh 10 dB + GE20/8 仅修复 OneShot 控制位可追回 1.250 / 2.367 dB，但等配方适配后仍比 Rx 低 0.976 / 1.396 dB（DAVIS / UVG）。
+
 - 第 14 轮：[断链时长、外部对照与跨信道边界](reports/14/README.md) · 冻结权重。UVG 540p 从 Probe4 到 Probe32，OneShot 相对 Soft-Synth 的首帧增益提高 0.568 dB（7/7），但长探针绝对增益区间跨零。1080p Clean 相对 Rx +1.655 dB，相对 Soft-Synth −0.103 dB。Rayleigh 10 dB + GE20/8 下预测路径明显落后 Rx。
 
 - 第 13 轮：[等容量对照、单次重置交互与接收帧尾画质](reports/13/README.md) · 冻结 OneShot-Reset 与 Soft-Synth。DAVIS GE20/4、20/8 全帧相对 Soft-Synth −0.004 / −0.013 dB，最差 5% 接收帧 +0.512 / +0.484 dB。UVG96 540p 全帧超过 Rx，但相对 Soft-Synth 尾画质反向，不能主张跨集双赢。
