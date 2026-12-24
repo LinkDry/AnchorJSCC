@@ -12,6 +12,8 @@
 
 ## 进展
 
+- 第 14 轮：[断链时长、外部对照与跨信道边界](reports/14/README.md) · 冻结权重。UVG 540p 从 Probe4 到 Probe32，OneShot 相对 Soft-Synth 的首帧增益提高 0.568 dB（7/7），但长探针绝对增益区间跨零。1080p Clean 相对 Rx +1.655 dB，相对 Soft-Synth −0.103 dB。Rayleigh 10 dB + GE20/8 下预测路径明显落后 Rx。
+
 - 第 13 轮：[等容量对照、单次重置交互与接收帧尾画质](reports/13/README.md) · 冻结 OneShot-Reset 与 Soft-Synth。DAVIS GE20/4、20/8 全帧相对 Soft-Synth −0.004 / −0.013 dB，最差 5% 接收帧 +0.512 / +0.484 dB。UVG96 540p 全帧超过 Rx，但相对 Soft-Synth 尾画质反向，不能主张跨集双赢。
 - 第 12 轮：[纯传感重置、共享投影与 UVG 跨集摸底](reports/12/README.md) · DAVIS 主档 Shared 27.1545 dB，较 Soft16 的 Clean 税 0.0605 dB。仅恢复首帧弱回填可改善两个探针，但四组 GE 仍落后 Soft16 0.018–0.041 dB。UVG 540p × 96 零微调，Shared Clean 较 Rx +0.934 dB、较 Soft16 −0.044 dB；预测收益不能归为锚点收益。
 - 第 11 轮：[盲锚点成本拆解与陈旧参考重置](reports/11/README.md) · 1.04% 锚点 Reset1 达到 27.123 dB，较 Soft16 的 Clean 税降到 0.092 dB；相对 Rx 为 +0.073 dB，区间跨零。Probe8 首帧比 Soft16 高 0.850 dB，但 Probe4 前四帧累计低 0.523 dB·帧，四组 GE 全帧仍低 0.038–0.066 dB。未通过联合验收。
