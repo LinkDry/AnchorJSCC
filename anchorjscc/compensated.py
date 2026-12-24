@@ -194,8 +194,13 @@ class Compensated(nn.Module):
         cells = values.new_zeros(len(values), rows*cols*6, 2)
         data = values[:, side:side + payload_count] / (1.1 * math.sqrt(payload_energy / payload_count))
         cells.index_copy_(1, kept, data)
-        latent = F.pad(cells.reshape(len(values), 1, rows, cols, 12), (0, 52))
+        tokens = cells.reshape(len(values), rows, cols, 12)
+        tokens = self.synthesize(tokens, kept, values, size)
+        latent = F.pad(tokens[:, None], (0, 52))
         return self.backbone.decode_latent(latent, size)[:, 0].float()
+
+    def synthesize(self, tokens, kept, values, size):
+        return tokens
 
     def update(self, decoded, previous, side_info, *, disable_detail=False):
         if self.name == PRED:

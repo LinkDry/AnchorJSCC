@@ -1,0 +1,9 @@
+dataset,case,frames,lost,plus1
+DAVIS,ge10_len4,5997,694,165
+DAVIS,ge10_len8,5997,607,73
+DAVIS,ge20_len4,5997,1241,289
+DAVIS,ge20_len8,5997,1292,150
+UVG,ge10_len4,2016,253,57
+UVG,ge10_len8,2016,236,28
+UVG,ge20_len4,2016,442,104
+UVG,ge20_len8,2016,436,53

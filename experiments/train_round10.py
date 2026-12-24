@@ -59,9 +59,9 @@ def train(name, pool, samples):
                     fraction=RATES[name], state=model.state_dict()), OUT / f'{name}.pt')
 
 
-def fit(model, name, pool, samples, report, steps, traces, peak, warmup, interval):
+def fit(model, name, pool, samples, report, steps, traces, peak, warmup, interval, *, groups=None):
     model.cuda().train()
-    optimizer = torch.optim.AdamW(model.parameters(), betas=(.9, .99), weight_decay=1e-4)
+    optimizer = torch.optim.AdamW(groups or model.parameters(), betas=(.9, .99), weight_decay=1e-4)
     recent, events = [], {4: 0, 8: 0}
     with (report / f'{name}.csv').open('w', newline='') as handle:
         writer = csv.writer(handle, lineterminator='\n')
@@ -72,7 +72,8 @@ def fit(model, name, pool, samples, report, steps, traces, peak, warmup, interva
             if length:
                 events[length] += 1
             lr = peak * schedule(step, steps, warmup)
-            optimizer.param_groups[0]['lr'] = lr
+            for group in optimizer.param_groups:
+                group['lr'] = lr * group.get('multiplier', 1.)
             optimizer.zero_grad(set_to_none=True)
             with torch.autocast('cuda', torch.bfloat16, cache_enabled=False):
                 output, _ = model(video, trace)

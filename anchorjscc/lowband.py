@@ -69,6 +69,9 @@ class LowBand(Compensated):
             image = image + expand(weight * gap, image.shape[-2:])
         return image.clamp(0, 1)
 
+    def project(self, frame, anchors):
+        return blind(frame, anchors)
+
     def emit(self, video):
         size = video.shape[-2:]
         count, side, payload, anchors = self.stream_layout(size)
@@ -78,7 +81,7 @@ class LowBand(Compensated):
         streams = []
         for index, frame in enumerate(video.unbind(1)):
             flow = estimate(frame, previous, self.control_stride) if index else frame.new_zeros(len(frame), rows, cols, 2)
-            signal = blind(frame, anchors) * math.sqrt(power)
+            signal = self.project(frame, anchors) * math.sqrt(power)
             anchor = recover(signal, size)
             residual = frame - self.base(self.reference(previous, flow), anchor)
             rms = residual.square().mean((1, 2, 3)).sqrt().clamp_min(.01)

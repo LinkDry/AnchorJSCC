@@ -12,6 +12,7 @@
 
 ## 进展
 
+- 第 12 轮：[纯传感重置、共享投影与 UVG 跨集摸底](reports/12/README.md) · DAVIS 主档 Shared 27.1545 dB，较 Soft16 的 Clean 税 0.0605 dB。仅恢复首帧弱回填可改善两个探针，但四组 GE 仍落后 Soft16 0.018–0.041 dB。UVG 540p × 96 零微调，Shared Clean 较 Rx +0.934 dB、较 Soft16 −0.044 dB；预测收益不能归为锚点收益。
 - 第 11 轮：[盲锚点成本拆解与陈旧参考重置](reports/11/README.md) · 1.04% 锚点 Reset1 达到 27.123 dB，较 Soft16 的 Clean 税降到 0.092 dB；相对 Rx 为 +0.073 dB，区间跨零。Probe8 首帧比 Soft16 高 0.850 dB，但 Probe4 前四帧累计低 0.523 dB·帧，四组 GE 全帧仍低 0.038–0.066 dB。未通过联合验收。
 - 第 10 轮：[低频盲锚点与随机 GE 全帧评测](reports/10/README.md) · DAVIS-val 全长、1/128、10 dB。4.17% 锚点 LF4 的 Probe8 恢复首帧比等训练零锚点 Soft16 高 1.079 dB，但 Clean 低 0.418 dB。LF4 Clean 26.797 dB，四组 GE 全帧比 Rx-Multiscale 低 0.341–0.508 dB；未通过联合验收。
 - 第 9 轮：[软对齐信任与残差能量门控](reports/09/README.md) · `GateTrust` clean 27.339 dB，相对 `Rx-Multiscale` +0.288 dB，95% CI [+0.132, +0.524]，25/30 段胜出；CI 已过 0 但均值未过 +0.5 dB。五个 Round-8 负异常视频全部改善，最差两段分别止血 +0.771 / +0.712 dB；空间能量比仍约 1.10×，未启动锚点与 PAN。
